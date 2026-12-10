@@ -1,212 +1,141 @@
+import sys
+from collections import defaultdict, deque
+from typing import Dict, List, Set
 
-from math import sqrt
-from collections import deque
+FILE = sys.argv[1] if len(sys.argv) > 1 else "input.txt"
 
-edges = []
-lights = set()
 
-with open("input.txt") as f:
-    for line in f:
-        line = line.strip()
-        if not line:
-            continue
+def read_lines_to_list() -> List[str]:
+    lines: List[str] = []
+    with open(FILE, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            lines.append(line)
 
-        u, vs = line.split("-", 1)
-        u = int(u)
-        vs = list(map(int, vs.split(",")))
+    return lines
 
-        lights.add(u)
-        for v in vs:
-            edges.append((u, v))
-            lights.add(v)
 
-nums = sorted(lights)
-N = len(nums)
-M = int(sqrt(N))
+def get_distance(start: int, end: int, graph: Dict[int, Set[int]]) -> int:
+    to_visit = deque([(start, 0)])
+    visited = set([start])
 
-if M * M != N:
-    raise ValueError(f"Number of lights ({N}) is not a perfect square.")
+    while to_visit:
+        curr, distance = to_visit.popleft()
 
-print("Grid size:", M, "x", M)
-print("Number of lights:", N)
+        for child in graph.get(curr, []):
+            if child == end:
+                return distance + 1
 
-# Map light IDs to internal zero-based indices.
-MP = {num: i for i, num in enumerate(nums)}
+            if child not in visited:
+                visited.add(child)
+                to_visit.append((child, distance + 1))
 
-G = [[] for _ in range(N)]
+    return 9999
 
-for x, y in edges:
-    u = MP[x]
-    v = MP[y]
 
-    if v not in G[u]:
-        G[u].append(v)
-    if u not in G[v]:
-        G[v].append(u)
+def part_one():
+    lines = read_lines_to_list()
 
-# The four corners have exactly two neighbors.
-corners = [v for v in range(N) if len(G[v]) == 2]
+    graph: Dict[int, Set[int]] = defaultdict(set)
+    for line in lines:
+        [id, lights] = line.split("-", 1)
+        for l in lights.split(","):
+            graph[int(id)].add(int(l))
+            graph[int(l)].add(int(id))
 
-def ok(i, j):
-    return 0 <= i < M and 0 <= j < M
+    answer = 0
 
-# Actual puzzle coordinates are given as (x, y).
-anchors = {
-    1: (47, 30),
-    2: (29, 59),
-    3: (56, 35),
-}
+    # To find the center, find the node with the shortest max distances to every other node.
+    best = 99999
+    answer = -1
+    for start in graph:
+        biggest_distance = 0
 
-# Convert the known coordinates into matrix (row, column).
-# Grid rows increase downward, so row = y and column = x.
-# The anchor coordinates may require a global translation or
-# reflection depending on how the grid is reconstructed.
-target_id = 2026
+        for end in graph:
+            d = get_distance(start, end, graph)
+            if d >= best:
+                break
 
-for c in corners:
-    for ci in range(2):
-        A = [[-1] * M for _ in range(M)]
-        A[0][0] = c
-        A[0][1] = G[c][ci]
-        A[1][0] = G[c][ci ^ 1]
+            biggest_distance = max(biggest_distance, d)
+        else:
+            if biggest_distance < best:
+                answer = start
+                best = biggest_distance
 
-        cand = [[None] * M for _ in range(M)]
-        q = deque([(0, 1), (1, 0)])
+    print(f"Part 1: {answer}")
 
-        while q:
-            i, j = q.popleft()
 
-            # Neighbors already assigned to adjacent grid cells.
-            neigh = []
-            for di, dj in [
-                (-1, 0), (1, 0), (0, -1), (0, 1)
-            ]:
-                ni, nj = i + di, j + dj
-                if ok(ni, nj) and A[ni][nj] != -1:
-                    neigh.append(A[ni][nj])
+def part_two():
+    lines = read_lines_to_list()
 
-            # Candidate lights must connect to the current light
-            # and must not duplicate an assigned neighbor.
-            poss = [
-                v for v in G[A[i][j]]
-                if v not in neigh
-            ]
+    graph: Dict[int, Set[int]] = defaultdict(set)
+    for line in lines:
+        [id, lights] = line.split("-", 1)
+        for l in lights.split(","):
+            graph[int(id)].add(int(l))
+            graph[int(l)].add(int(id))
 
-            for di, dj in [
-                (-1, 0), (1, 0), (0, -1), (0, 1)
-            ]:
-                ni, nj = i + di, j + dj
+    # Basically, find the corners, then solve a linear system of eqeuations.
+    corners = [point for point in graph if len(graph[point]) == 2]
+    anchors = [(1, (47, 30)), (2, (29, 59)), (3, (56, 35))]
 
-                if not ok(ni, nj) or A[ni][nj] != -1:
-                    continue
+    top_left = None
+    for corner in corners:
+        results = set()
+        for target, (y, x) in anchors:
+            results.add(x + y - get_distance(corner, target, graph))
 
-                # A neighboring light must also be compatible
-                # with all already assigned adjacent cells.
-                compatible = []
-                for v in poss:
-                    valid = True
-
-                    for ddi, ddj in [
-                        (-1, 0), (1, 0), (0, -1), (0, 1)
-                    ]:
-                        xi, xj = ni + ddi, nj + ddj
-
-                        if not ok(xi, xj):
-                            continue
-
-                        other = A[xi][xj]
-                        if other != -1 and other not in G[v]:
-                            valid = False
-                            break
-
-                    if valid:
-                        compatible.append(v)
-
-                if cand[ni][nj] is None:
-                    cand[ni][nj] = compatible
-                else:
-                    cand[ni][nj] = [
-                        v for v in cand[ni][nj]
-                        if v in compatible
-                    ]
-
-                if len(cand[ni][nj]) == 1:
-                    A[ni][nj] = cand[ni][nj][0]
-                    q.append((ni, nj))
-
-        # Check whether all three known lights occupy the
-        # expected coordinates, allowing the grid to be oriented
-        # by matching their reconstructed positions.
-        positions = {}
-        for i in range(M):
-            for j in range(M):
-                if A[i][j] != -1:
-                    positions[nums[A[i][j]]] = (i, j)
-
-        if not all(k in positions for k in anchors):
-            continue
-
-        # Test all rotations/reflections against the anchors.
-        # The anchors' relative offsets must match the target.
-        p1 = positions[1]
-        p2 = positions[2]
-        p3 = positions[3]
-
-        def transforms(p, size):
-            r, c = p
-            return [
-                (r, c),
-                (c, size - 1 - r),
-                (size - 1 - r, size - 1 - c),
-                (size - 1 - c, r),
-                (r, size - 1 - c),
-                (size - 1 - r, c),
-                (c, r),
-                (size - 1 - c, size - 1 - r),
-            ]
-
-        found = False
-
-        for orientation in range(8):
-            transformed = {
-                k: transforms(positions[k], M)[orientation]
-                for k in anchors
-            }
-
-            # Compare relative positions, since the given
-            # coordinate system can have a different origin.
-            expected = {
-                k: (anchors[k][1], anchors[k][0])
-                for k in anchors
-            }
-
-            delta = (
-                transformed[1][0] - expected[1][0],
-                transformed[1][1] - expected[1][1],
-            )
-
-            if all(
-                (
-                    transformed[k][0] - expected[k][0],
-                    transformed[k][1] - expected[k][1],
-                ) == delta
-                for k in anchors
-            ):
-                target_pos = positions.get(target_id)
-
-                if target_pos is not None:
-                    r, c = transforms(target_pos, M)[orientation]
-                    print("Light 2026 coordinates:", (c, r))
-                    found = True
-                    break
-
-        if found:
+        if len(results) == 1:
+            top_left = corner
             break
+    assert top_left
 
-    if found:
-        break
-else:
-    print(
-        "Could not uniquely reconstruct and orient the grid. "
-        "Check the input and candidate propagation."
-    )
+    top_right = None
+    for corner in corners:
+        results = set()
+        for target, (y, x) in anchors:
+            results.add(x - y + get_distance(corner, target, graph))
+
+        if len(results) == 1:
+            top_right = corner
+            break
+    assert top_right
+
+    # We then want to solve for the system of equations:
+    # tl_x + tl_y = x + y - distance(tl, pt)
+    # tr_x - tr_y = x - y + distance(tr, pt)
+    # Let's now solve for the three corners for point 1
+    tl = (30 + 47) - get_distance(top_left, 1, graph)
+    tr = (30 - 47) + get_distance(top_right, 1, graph)
+
+    # So, if we want to solve for top left coords:
+    tl_x = (tl + tr - get_distance(top_left, top_right, graph)) // 2
+    tl_y = tl - tl_x
+
+    # Now top-right:
+    tr_y = tl_y
+    tr_x = tl_x + get_distance(top_left, top_right, graph)
+
+    # Now solve for 2026. We get the distance of it with the top-left
+    # and top-right coords. We then know that, like we mentioned earlier,
+    # that tl_x + tl_y = x + y - distance(tl, pt) - so we can thus determine that
+    # x + y = distance(tl, pt) + tl_x + tl_y. Similarly, for top-right,
+    # we know that x - y = tr_x + tr_y - distance(tr, pt).
+    # So just solve for y and then x!
+    tl_distance = get_distance(top_left, 2026, graph)
+    tr_distance = get_distance(top_right, 2026, graph)
+
+    # x = tr_x - tr_y - tr_distance + y
+    # y = tl_distance + tl_x + tl_y - x
+    # = tl_distance + tl_x + tl_y - (tr_x - tr_y - tr_distance + y)
+    # => 2y = tl_distance + tl_x + tl_y - tr_x + tr_y + tr_distance
+    # => y = (tl_distance + tl_x + tl_y - tr_x + tr_y + tr_distance) // 2
+
+    y = (tl_distance + tl_x + tl_y - tr_x + tr_y + tr_distance) // 2
+    x = tr_x - tr_y - tr_distance + y
+
+    print(f"Part 2: {y},{x}")
+
+
+part_one()
+part_two()
