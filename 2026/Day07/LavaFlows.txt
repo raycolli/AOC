@@ -36,8 +36,6 @@ As he hands you the document from the inside of his hat, the Elf warns you to be
 
 Your puzzle answer was 16372,16681.
 
-The first half of this puzzle is complete! It provides one gold star: *
-
 --- Part Two ---
 
 The Elves excitedly locate the shovel under a pile of excellent metamorphic rocks! Unfortunately, there's another problem.
@@ -48,8 +46,12 @@ Fortunately, the Elf who gave you the instructions remembers one important detai
 
 Check your location instructions again. What are the coordinates of the X?
 
-Answer:  
+Your puzzle answer was 17808,14704.
 
-Although it hasn't changed, you can still get your puzzle input.
+Both parts of this puzzle are complete! They provide two gold stars: **
+
+At this point, you should return to your Advent calendar and try another puzzle.
+
+If you still want to see it, you can get your puzzle input.
 
 You can also [Share] this puzzle.
